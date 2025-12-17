@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"path": "../Website"
+		},
+		{
+			"path": "../Vibe"
+		},
+		{
+			"path": "../root"
+		},
+		{
+			"path": "."
+		}
+	],
+	"settings": {}
+}

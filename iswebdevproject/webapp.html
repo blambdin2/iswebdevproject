@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mouse Cookie Dash</title>
+    
+    <style>
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            font-family: sans-serif;
+            background-color: #f0f0f0;
+        }
+
+        #game-container {
+            border: 5px solid #333;
+            padding: 20px;
+            background-color: white;
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
+            text-align: center;
+        }
+
+        #game-board {
+            /* Pink and White Gingham Pattern */
+            background-image: repeating-linear-gradient(45deg, 
+                #ffc0cb 0, #ffc0cb 10px, 
+                #ffffff 10px, #ffffff 20px);
+            width: 600px; 
+            height: 400px; 
+            position: relative;
+            border: 2px solid #333;
+            overflow: hidden; 
+        }
+
+        /* --- Game Objects (Mice, Cookies, Ants) --- */
+
+        .game-object {
+            position: absolute;
+            border-radius: 50%; 
+            box-sizing: border-box;
+            transition: opacity 0.3s; /* for subtle pop-in effect */
+        }
+
+        #mouse {
+            width: 30px;
+            height: 30px;
+            /* Cartoon Gray Mouse on Black Cart */
+            background: 
+                radial-gradient(circle at 70% 30%, gray 5px, transparent 5px), 
+                linear-gradient(to right, black 0%, black 100%); 
+            border: 1px solid #333;
+            z-index: 10;
+        }
+
+        .cookie {
+            width: 20px;
+            height: 20px;
+            opacity: 1;
+            /* Cookie specific styling (simplified) */
+        }
+        .chocolate-chip { background-color: tan; border: 2px solid #654321; }
+        .frosted-sugar { background-color: lightyellow; border: 2px solid pink; }
+        .funfetti { background-color: white; border: 2px solid red; }
+        .chocolate { background-color: #654321; border: 2px solid black; }
+        .red-velvet { 
+            background-color: red; 
+            border: 2px solid darkred; 
+            box-shadow: 0 0 5px red; 
+        }
+
+        .ant {
+            width: 8px;
+            height: 25px;
+            background-color: black;
+            border-radius: 50%;
+            z-index: 5;
+        }
+
+        #info-panel {
+            display: flex;
+            justify-content: space-around;
+            padding: 10px 0;
+            font-size: 1.2em;
+        }
+
+        #message {
+            color: red;
+            font-weight: bold;
+            min-height: 20px; 
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <h1>Mouse Cookie Dash</h1>
+        <div id="game-board">
+            <div id="mouse" class="game-object"></div>
+        </div>
+        
+        <div id="info-panel">
+            <p>Time Left: <span id="timer">30</span>s</p>
+            <p>Cookies Collected: <span id="score">0</span></p>
+        </div>
+        
+        <p id="message">Ready to race!</p>
+        <button id="start-button">Start Race!</button>
+        <div><a href="scratch.html">Back to Likes and Loves [Scratch]</a></div>
+        <div><a href="index.html">Back to About Me [Bootstrap]</a></div>
+    </div>
+    <script>
+        // --- Game Configuration ---
+        const GAME_DURATION = 30; 
+        const INITIAL_COOKIE_COUNT = 5; // Fewer initial cookies
+        const MAX_COOKIE_COUNT = 15;    // Maximum cookies allowed on board
+        const ANT_COUNT = 5;     
+        const MOUSE_SPEED = 5;   
+        const COOKIE_REGEN_TIME = 2000; // Time in ms to regenerate a cookie (2 seconds)
+
+        const board = document.getElementById('game-board');
+        const mouse = document.getElementById('mouse');
+        const timerDisplay = document.getElementById('timer');
+        const scoreDisplay = document.getElementById('score');
+        const messageDisplay = document.getElementById('message');
+        const startButton = document.getElementById('start-button');
+
+        let timerInterval;
+        let regenInterval; // New interval for cookie regeneration
+        let gameRunning = false;
+        let score = 0;
+        let timeLeft = GAME_DURATION;
+        let collectedCookies = {}; 
+        let mousePosition = { x: 50, y: 50 }; 
+        let redVelvetPlaced = false;
+
+        let boardWidth;
+        let boardHeight;
+
+        // --- Utility Functions ---
+
+        function getRandomPosition(width, height) {
+            return {
+                x: Math.floor(Math.random() * (boardWidth - width)),
+                y: Math.floor(Math.random() * (boardHeight - height))
+            };
+        }
+
+        // --- Game Object Creation ---
+
+        const cookieTypes = ['chocolate-chip', 'frosted-sugar', 'funfetti', 'chocolate'];
+        let cookieIndex = 0; // Use a counter to give unique IDs
+
+        function createObject(id, position, classString) {
+            const el = document.createElement('div');
+            el.id = id;
+            el.className = `game-object ${classString}`;
+            el.style.left = `${position.x}px`;
+            el.style.top = `${position.y}px`;
+            return el;
+        }
+
+        function placeInitialObjects() {
+            // Recalculate dimensions in case of resizing
+            boardWidth = board.clientWidth;
+            boardHeight = board.clientHeight;
+
+            // Clear previous objects
+            Array.from(board.children).filter(el => el.classList.contains('cookie') || el.classList.contains('ant')).forEach(el => el.remove());
+            redVelvetPlaced = false;
+            cookieIndex = 0;
+
+            // 1. Place the initial cookies (regular only)
+            for (let i = 0; i < INITIAL_COOKIE_COUNT; i++) {
+                addRandomCookie();
+            }
+
+            // 2. Place ants
+            for (let i = 0; i < ANT_COUNT; i++) {
+                const pos = getRandomPosition(8, 25);
+                const ant = createObject(`ant-${i}`, pos, 'ant');
+                ant.style.transform = `rotate(${Math.random() * 360}deg)`; 
+                ant.velocity = { 
+                    x: (Math.random() > 0.5 ? 1 : -1) * (1 + Math.random() * 1), 
+                    y: (Math.random() > 0.5 ? 1 : -1) * (1 + Math.random() * 1)
+                };
+                board.appendChild(ant);
+            }
+        }
+        
+        function addRandomCookie() {
+            const currentCookieCount = document.querySelectorAll('.cookie:not(.red-velvet)').length;
+
+            if (currentCookieCount >= MAX_COOKIE_COUNT) return;
+
+            const typeIndex = Math.floor(Math.random() * cookieTypes.length);
+            const type = cookieTypes[typeIndex];
+            const pos = getRandomPosition(20, 20);
+            
+            const cookie = createObject(`cookie-${cookieIndex++}`, pos, `cookie ${type}`);
+            board.appendChild(cookie);
+        }
+
+        function addRedVelvetCookie() {
+            if (redVelvetPlaced) return;
+            
+            const rvPos = getRandomPosition(20, 20);
+            const rvCookie = createObject('red-velvet', rvPos, 'cookie red-velvet');
+            board.appendChild(rvCookie);
+            redVelvetPlaced = true;
+        }
+
+        // --- Cookie Regeneration Loop ---
+
+        function cookieRegenerationLoop() {
+            // Regeneration for regular cookies
+            addRandomCookie();
+            
+            // Random chance to place the red velvet cookie if it hasn't appeared yet
+            if (!redVelvetPlaced && Math.random() < 0.1) { // 10% chance every cycle
+                addRedVelvetCookie();
+            }
+        }
+
+        // --- Game Logic ---
+
+        let keys = {};
+        document.addEventListener('keydown', (e) => {
+            if (gameRunning) keys[e.key] = true;
+        });
+        document.addEventListener('keyup', (e) => {
+            if (gameRunning) keys[e.key] = false;
+        });
+
+        function moveMouse() {
+            let dx = 0;
+            let dy = 0;
+
+            if (keys['ArrowUp']) dy -= MOUSE_SPEED;
+            if (keys['ArrowDown']) dy += MOUSE_SPEED;
+            if (keys['ArrowLeft']) dx -= MOUSE_SPEED;
+            if (keys['ArrowRight']) dx += MOUSE_SPEED;
+
+            // Update position, clamping to board boundaries
+            mousePosition.x = Math.max(0, Math.min(boardWidth - mouse.clientWidth, mousePosition.x + dx));
+            mousePosition.y = Math.max(0, Math.min(boardHeight - mouse.clientHeight, mousePosition.y + dy));
+
+            mouse.style.left = `${mousePosition.x}px`;
+            mouse.style.top = `${mousePosition.y}px`;
+        }
+
+        function moveAnts() {
+            const ants = document.querySelectorAll('.ant');
+            ants.forEach(ant => {
+                let x = parseFloat(ant.style.left);
+                let y = parseFloat(ant.style.top);
+
+                x += ant.velocity.x;
+                y += ant.velocity.y;
+
+                // Wall collision detection
+                if (x < 0 || x > boardWidth - ant.clientWidth) {
+                    ant.velocity.x *= -1;
+                    x = Math.max(0, Math.min(boardWidth - ant.clientWidth, x));
+                }
+                if (y < 0 || y > boardHeight - ant.clientHeight) {
+                    ant.velocity.y *= -1;
+                    y = Math.max(0, Math.min(boardHeight - ant.clientHeight, y));
+                }
+                
+                ant.style.left = `${x}px`;
+                ant.style.top = `${y}px`;
+            });
+        }
+
+        function checkCollisions() {
+            const mouseRect = mouse.getBoundingClientRect();
+            let lost = false;
+
+            // Check Cookies
+            const cookies = document.querySelectorAll('.cookie');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i];
+                const cookieRect = cookie.getBoundingClientRect();
+
+                if (
+                    mouseRect.x < cookieRect.x + cookieRect.width &&
+                    mouseRect.x + mouseRect.width > cookieRect.x &&
+                    mouseRect.y < cookieRect.y + cookieRect.height &&
+                    mouseRect.y + mouseRect.height > cookieRect.y
+                ) {
+                    cookie.remove(); 
+
+                    if (cookie.classList.contains('red-velvet')) {
+                        gameOver(false, "Oh no! You ate the **Red Velvet** cookie and automatically lost!");
+                        lost = true;
+                        break; 
+                    }
+
+                    // Normal cookie collection
+                    score++;
+                    scoreDisplay.textContent = score;
+
+                    // Find the specific cookie type class
+                    const type = Array.from(cookie.classList).find(cls => cookieTypes.includes(cls));
+                    if (type) {
+                         collectedCookies[type] = (collectedCookies[type] || 0) + 1;
+                    }
+                }
+            }
+
+            if (lost) return;
+
+            // Check Ants
+            const ants = document.querySelectorAll('.ant');
+            for (let i = 0; i < ants.length; i++) {
+                const ant = ants[i];
+                const antRect = ant.getBoundingClientRect();
+
+                 if (
+                    mouseRect.x < antRect.x + antRect.width &&
+                    mouseRect.x + mouseRect.width > antRect.x &&
+                    mouseRect.y < antRect.y + antRect.height &&
+                    mouseRect.y + mouseRect.height > antRect.y
+                ) {
+                    gameOver(false, "Yikes! You hit an **Ant** and automatically lost!");
+                    lost = true;
+                    break; 
+                }
+            }
+        }
+
+        function gameLoop() {
+            if (!gameRunning) return;
+
+            moveMouse();
+            moveAnts();
+            checkCollisions(); 
+
+            if (gameRunning) requestAnimationFrame(gameLoop); 
+        }
+
+        function startTimer() {
+            timeLeft = GAME_DURATION;
+            timerDisplay.textContent = timeLeft;
+            
+            timerInterval = setInterval(() => {
+                if (!gameRunning) { 
+                    clearInterval(timerInterval);
+                    return;
+                }
+                timeLeft--;
+                timerDisplay.textContent = timeLeft;
+
+                if (timeLeft <= 0) {
+                    clearInterval(timerInterval);
+                    gameOver(true, "Time's Up! You completed the race!");
+                }
+            }, 1000);
+        }
+
+        function gameOver(win, message) {
+            gameRunning = false;
+            clearInterval(timerInterval);
+            clearInterval(regenInterval); // Stop cookie regeneration
+            startButton.textContent = 'Play Again?';
+            startButton.style.display = 'block';
+
+            if (win) {
+                let cookieSummary = '';
+                for (const type in collectedCookies) {
+                    // Capitalize first letter of the type for display
+                    const readableType = type.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+                    cookieSummary += `**${readableType}**: ${collectedCookies[type]}<br>`;
+                }
+                
+                messageDisplay.innerHTML = `
+                    🎉 **YOU WIN!** 🎉 <br> 
+                    **Total Cookies:** ${score} <br>
+                    --- <br>
+                    **Collected:** <br> ${cookieSummary || "None"} <br>
+                    <br> 
+                `;
+            } else {
+                messageDisplay.innerHTML = `💀 **GAME OVER!** 💀 <br> ${message}`;
+            }
+        }
+
+        function initGame() {
+            // Reset state
+            score = 0;
+            collectedCookies = {};
+            scoreDisplay.textContent = score;
+            messageDisplay.textContent = 'Ready to race! Cookies will appear randomly!';
+            startButton.style.display = 'block';
+            mousePosition = { x: 50, y: 50 }; 
+
+            // Place mouse visually
+            mouse.style.left = `${mousePosition.x}px`;
+            mouse.style.top = `${mousePosition.y}px`;
+            
+            placeInitialObjects(); // Only place initial cookies and ants
+        }
+
+        function startGame() {
+            if (gameRunning) return;
+
+            initGame();
+            gameRunning = true;
+            startButton.style.display = 'none';
+            startTimer();
+            // Start the regeneration loop
+            regenInterval = setInterval(cookieRegenerationLoop, COOKIE_REGEN_TIME); 
+            requestAnimationFrame(gameLoop); 
+        }
+
+        // Attach event listener to the start button
+        startButton.addEventListener('click', startGame);
+
+        // Run initGame once the DOM is fully loaded to set up the board
+        window.onload = initGame;
+    </script>
+</body>
+</html>

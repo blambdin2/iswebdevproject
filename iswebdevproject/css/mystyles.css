@@ -1,0 +1,27 @@
+body{
+    background-color: whitesmoke
+}
+h2{
+    color: darkslategray;
+}
+h4{
+    color: darkslategray;
+}
+h5{
+    font-weight: lighter;
+    font-family: 'Avenir', sans-serif;
+    color: darkslategrey;
+    font-style: italic;
+}
+p{
+    font-family: 'Avenir', sans-serif;
+    color: darkslategray;
+    text-decoration: none;
+}   
+li{
+    font-family:'Avenir', sans-serif;
+    color: darkslategrey;
+}
+footer{
+    font-family: 'Avenir', sans-serif;
+}
